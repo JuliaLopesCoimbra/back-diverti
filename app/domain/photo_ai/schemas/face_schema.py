@@ -51,6 +51,7 @@ class FaceMatch(BaseModel):
     similarity: float
     face_id: str
     image_url: str
+    thumbnail_url: Optional[str] = None
 
 
 class SearchFaceResponse(BaseModel):

@@ -1,3 +1,4 @@
+from app.config.settings import settings
 from fastapi import APIRouter, UploadFile, File, Form, Depends, Query
 from sqlalchemy.orm import Session
 from typing import Optional
@@ -39,15 +40,18 @@ def index_faces(
 @router.post("/search-face", response_model=SearchFaceResponse)
 async def search_face(
     file: UploadFile = File(...),
-    threshold: float = Form(70.0),
-    max_faces: int = Form(5),
+    threshold: Optional[float] = Form(None),
+    max_faces: Optional[int] = Form(None),
     collection_id: str = Form("meu_banco_de_rostos"),
     event_id: Optional[int] = Form(None),
     current_user: User = Depends(get_current_user)
 ):
+    # Modo bucket externo: coleção única configurada, independente do evento
+    if settings.REKOGNITION_PHOTO_KEY_TEMPLATE:
+        collection_id = settings.REKOGNITION_COLLECTION
     body = SearchFaceRequest(
-        threshold=threshold,
-        max_faces=max_faces,
+        threshold=threshold if threshold is not None else settings.SEARCH_DEFAULT_THRESHOLD,
+        max_faces=max_faces if max_faces is not None else settings.SEARCH_MAX_FACES,
         collection_id=collection_id
     )
     return await FaceController.search_face(
