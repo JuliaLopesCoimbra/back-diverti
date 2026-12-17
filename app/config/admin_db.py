@@ -7,8 +7,8 @@ from app.config.settings import settings
 # admin_engine: 30 base + 15 overflow = 45 conexões máximas
 # auth_engine: 30 base + 15 overflow = 45 conexões máximas
 POOL_CONFIG = {
-    'pool_size': 30,            # Aumentado de 18 para 30
-    'max_overflow': 15,        # Aumentado de 12 para 15
+    'pool_size': min(30, settings.DB_POOL_SIZE),            # Aumentado de 18 para 30
+    'max_overflow': min(15, settings.DB_MAX_OVERFLOW),        # Aumentado de 12 para 15
     'pool_timeout': 30,
     'pool_recycle': 3600,
     'pool_pre_ping': True,

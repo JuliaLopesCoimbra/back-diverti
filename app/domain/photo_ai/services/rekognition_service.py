@@ -16,17 +16,20 @@ class RekognitionService:
         rekognition_bucket = settings.REKOGNITION_BUCKET or settings.AWS_BUCKET
         rekognition_region = settings.REKOGNITION_REGION
         
+        access_key = settings.REKOGNITION_ACCESS_KEY or settings.AWS_ACCESS_KEY
+        secret_key = settings.REKOGNITION_SECRET_KEY or settings.AWS_SECRET_KEY
+
         self.rekognition = boto3.client(
             'rekognition',
-            aws_access_key_id=settings.AWS_ACCESS_KEY,
-            aws_secret_access_key=settings.AWS_SECRET_KEY,
+            aws_access_key_id=access_key,
+            aws_secret_access_key=secret_key,
             region_name=rekognition_region
         )
         
         self.s3 = boto3.client(
             's3',
-            aws_access_key_id=settings.AWS_ACCESS_KEY,
-            aws_secret_access_key=settings.AWS_SECRET_KEY,
+            aws_access_key_id=access_key,
+            aws_secret_access_key=secret_key,
             region_name=rekognition_region
         )
         
@@ -296,25 +299,59 @@ class RekognitionService:
         """
         try:
             image_bytes = self.redimensionar_imagem(image_bytes)
-            
-            detect_response = self.rekognition.detect_faces(
-                Image={'Bytes': image_bytes},
-                Attributes=['DEFAULT']
-            )
-            
-            if not detect_response['FaceDetails']:
-                return False, None, []
-            
-            face_confidence = detect_response['FaceDetails'][0]['Confidence']
-            
-            response = self.rekognition.search_faces_by_image(
-                CollectionId=collection_id,
-                Image={'Bytes': image_bytes},
-                MaxFaces=max_faces,
-                FaceMatchThreshold=threshold
-            )
+
+            if settings.REKOGNITION_PHOTO_KEY_TEMPLATE:
+                # Modo bucket externo: o usuário IAM só tem SearchFacesByImage (sem DetectFaces).
+                # A própria busca devolve a confiança do rosto e rejeita imagem sem rosto.
+                try:
+                    response = self.rekognition.search_faces_by_image(
+                        CollectionId=collection_id,
+                        Image={'Bytes': image_bytes},
+                        MaxFaces=max_faces,
+                        FaceMatchThreshold=threshold
+                    )
+                except self.rekognition.exceptions.InvalidParameterException:
+                    return False, None, []
+                face_confidence = response.get('SearchedFaceConfidence')
+            else:
+                detect_response = self.rekognition.detect_faces(
+                    Image={'Bytes': image_bytes},
+                    Attributes=['DEFAULT']
+                )
+
+                if not detect_response['FaceDetails']:
+                    return False, None, []
+
+                face_confidence = detect_response['FaceDetails'][0]['Confidence']
+
+                response = self.rekognition.search_faces_by_image(
+                    CollectionId=collection_id,
+                    Image={'Bytes': image_bytes},
+                    MaxFaces=max_faces,
+                    FaceMatchThreshold=threshold
+                )
             
             matches = []
+
+            if settings.REKOGNITION_PHOTO_KEY_TEMPLATE:
+                # Modo bucket externo: URL pré-assinada do S3, sem CloudFront nem listagem de prefixo
+                seen = set()
+                for match in response['FaceMatches']:
+                    external_id = match['Face']['ExternalImageId']
+                    if external_id in seen:
+                        continue
+                    seen.add(external_id)
+                    thumb_tpl = settings.REKOGNITION_THUMB_KEY_TEMPLATE
+                    matches.append({
+                        'name': external_id,
+                        'similarity': match['Similarity'],
+                        'face_id': match['Face']['FaceId'],
+                        'image_url': self._presign_s3(settings.REKOGNITION_PHOTO_KEY_TEMPLATE.format(id=external_id)),
+                        'thumbnail_url': self._presign_s3(thumb_tpl.format(id=external_id)) if thumb_tpl else None,
+                        'media_type': 'image',
+                    })
+                return True, face_confidence, matches
+
             for match in response['FaceMatches']:
                 external_id = match['Face']['ExternalImageId']
                 nome_completo = self.buscar_nome_completo_s3(external_id, collection_id)
@@ -402,18 +439,30 @@ class RekognitionService:
         except Exception as e:
             raise Exception(f"Erro na busca: {str(e)}")
 
+    def _presign_s3(self, s3_key: str) -> str:
+        """URL pré-assinada de leitura do S3 (bucket da AI), válida por PRESIGNED_URL_EXPIRES_SECONDS."""
+        return self.s3.generate_presigned_url(
+            'get_object',
+            Params={'Bucket': self.bucket_name, 'Key': s3_key},
+            ExpiresIn=settings.PRESIGNED_URL_EXPIRES_SECONDS,
+        )
+
     def _gerar_url_assinada_cloudfront(self, s3_key: str) -> str:
         """Gera uma URL protegida via CloudFront que expira em 30 minutos."""
         url = f"https://{settings.AWS_CLOUDFRONT_DOMAIN_REKO}/{s3_key}"
         
         try:
-            # Carrega a chave privada do arquivo .pem que criamos
-            with open(settings.CLOUDFRONT_PRIVATE_KEY_PATH, "rb") as key_file:
-                private_key = serialization.load_pem_private_key(
-                    key_file.read(),
-                    password=None,
-                    backend=default_backend()
-                )
+            # Chave privada: conteudo em CLOUDFRONT_PRIVATE_KEY (Vercel, aceita \n literal) ou arquivo .pem (Docker)
+            if settings.CLOUDFRONT_PRIVATE_KEY:
+                pem_bytes = settings.CLOUDFRONT_PRIVATE_KEY.replace("\\n", "\n").encode()
+            else:
+                with open(settings.CLOUDFRONT_PRIVATE_KEY_PATH, "rb") as key_file:
+                    pem_bytes = key_file.read()
+            private_key = serialization.load_pem_private_key(
+                pem_bytes,
+                password=None,
+                backend=default_backend()
+            )
 
             # Função auxiliar para assinar a mensagem
             def rsa_signer(message):

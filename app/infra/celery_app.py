@@ -73,3 +73,7 @@ from app.domain.users.tasks import notification_tasks  # noqa: F401
 from app.domain.users.tasks import push_tasks  # noqa: F401
 from app.domain.admin.tasks import ad_view_tasks  # noqa: F401
 
+# Sem worker (Vercel): CELERY_ENABLED=false faz .delay() rodar na hora, dentro da requisicao, sem broker.
+if not settings.CELERY_ENABLED:
+    celery_app.conf.task_always_eager = True
+    celery_app.conf.task_eager_propagates = False

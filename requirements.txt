@@ -3,7 +3,7 @@ fastapi
 uvicorn[standard]
 gunicorn
 # ===== Database =====
-SQLAlchemy
+SQLAlchemy==2.0.50
 psycopg2-binary
 
 # ===== Auth / Security =====
@@ -31,4 +31,4 @@ boto3
 httpx
 Pillow
 dnspython>=2.4.0  # Para validação de email MX (opcional)
-locust>=2.20.0
+kombu==5.6.2

@@ -116,3 +116,4 @@ temp/
 .env
 *.pem
 private_key.pem
+.vercel

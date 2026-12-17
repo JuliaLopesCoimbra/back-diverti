@@ -1,0 +1,13 @@
+.venv
+.git
+.idea
+.env
+.env.*
+*.pem
+*.log
+*.md
+locusfile.py
+__pycache__
+Dockerfile
+.dockerignore
+venv/

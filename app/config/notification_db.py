@@ -9,8 +9,8 @@ NOTIFICATION_DATABASE_URL = settings.NOTIFICATIONS_DATABASE_URL
 # db_notifications: 20 base + 10 overflow = 30 conexões máximas (processado em background)
 notification_engine = create_engine(
     NOTIFICATION_DATABASE_URL,
-    pool_size=20,              # Número de conexões mantidas no pool (aumentado de 12)
-    max_overflow=10,           # Máximo de conexões adicionais além do pool_size (aumentado de 8)
+    pool_size=min(20, settings.DB_POOL_SIZE),              # Número de conexões mantidas no pool (aumentado de 12)
+    max_overflow=min(10, settings.DB_MAX_OVERFLOW),           # Máximo de conexões adicionais além do pool_size (aumentado de 8)
     pool_timeout=30,           # Tempo de espera (segundos) para obter conexão
     pool_recycle=3600,         # Reciclar conexões após 1 hora (evitar timeouts)
     pool_pre_ping=True,        # Verificar conexões antes de usar

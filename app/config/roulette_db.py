@@ -9,8 +9,8 @@ ROULETTE_DATABASE_URL = settings.ROULETTE_DATABASE_URL
 # db_roulette: 35 base + 20 overflow = 55 conexões máximas (picos altos durante spins)
 roulette_engine = create_engine(
     ROULETTE_DATABASE_URL,
-    pool_size=35,              # Número de conexões mantidas no pool (aumentado de 18)
-    max_overflow=20,           # Máximo de conexões adicionais além do pool_size (aumentado de 12)
+    pool_size=min(35, settings.DB_POOL_SIZE),              # Número de conexões mantidas no pool (aumentado de 18)
+    max_overflow=min(20, settings.DB_MAX_OVERFLOW),           # Máximo de conexões adicionais além do pool_size (aumentado de 12)
     pool_timeout=30,           # Tempo de espera (segundos) para obter conexão
     pool_recycle=3600,         # Reciclar conexões após 1 hora (evitar timeouts)
     pool_pre_ping=True,        # Verificar conexões antes de usar

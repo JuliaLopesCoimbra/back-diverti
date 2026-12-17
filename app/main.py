@@ -28,7 +28,7 @@ from app.domain.roulette.routes.roulette_routes import router as roulette_router
 from app.domain.roulette.routes.prize_routes import router as prize_router
 from app.domain.roulette.routes.spin_routes import router as spin_router
 from app.domain.photo_ai.routes.face_routes import router as face_router
-from app.domain.public.routes.public_event_routes import router as public_event_router
+from app.domain.public_api.routes.public_event_routes import router as public_event_router
 from app.domain.admin.routes.product_event_routes import router as product_event_router
 from app.domain.admin.routes.lineup_item_routes import router as lineup_item_router
 from app.domain.admin.routes.parade_lineup_item_routes import router as parade_lineup_item_router
@@ -89,6 +89,8 @@ allowed_origins = [
     settings.FRONTEND_URL,  # URL de produção
     "http://localhost:3000",  # Next.js padrão
     'http://localhost:3001',
+    "http://localhost:3002",
+    "http://127.0.0.1:3002",
     "http://localhost:5173",  # Vite padrão
     "http://127.0.0.1:3000",
     "http://127.0.0.1:5173",
@@ -153,8 +155,15 @@ app.include_router(event_parking_public_router)
 def root():
     return {"message": "API está funcionando!"}
 
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
 @app.on_event("startup")
 def startup():
+    # Na Vercel (RUN_MIGRATIONS_ON_STARTUP=false) tabelas, ALTERs e seed ficam fora da subida: `python -m scripts.migrate`.
+    if not settings.RUN_MIGRATIONS_ON_STARTUP:
+        return
     init_db()
 
     with admin_engine.connect() as conn:
